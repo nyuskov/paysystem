@@ -20,16 +20,15 @@ services:
     image: postgres:16-alpine
     container_name: postgres_db
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: payment_user
-      POSTGRES_PASSWORD: secret_payment_pass
-      POSTGRES_DB: payment_gate
+    # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB берутся из backend/.env
+    env_file:
+      - ./backend/.env
     volumes:
       # Постоянное хранилище для данных БД, чтобы они не стирались при перезапуске
       - postgres_data:/var/data/postgresql/data
     healthcheck:
       # Проверка готовности БД, чтобы FastAPI не падал при старте
-      test: ["CMD-SHELL", "pg_isready -U payment_user -d payment_gate"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -41,11 +40,12 @@ services:
     container_name: fastapi_app
     volumes:
       - .:/app
+    env_file:
+      - ./backend/.env
     environment:
       - MYPYPATH=/app/backend
       - PYTHONPATH=/app/backend
-      # Передаем URL подключения прямо в переменные окружения бэкенда
-      - DATABASE_URL=postgresql+asyncpg://payment_user:secret_payment_pass@db:5432/payment_gate
+      # DATABASE_URL берётся из backend/.env (env_file)
     depends_on:
       db:
         condition: service_healthy # Ждем полного запуска и успешного хелсчека БД

@@ -3,6 +3,7 @@ const { data: response, error, pending } = await useFetch("/api/v1/home/");
 
 definePageMeta({
   layout: "default",
+  middleware: "auth",
 });
 </script>
 

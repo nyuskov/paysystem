@@ -23,9 +23,10 @@ const columnFilters = ref([
 const columnVisibility = ref();
 const rowSelection = ref({ 1: true });
 
-const { data, status } = await useFetch<User[]>("/api/customers", {
-  lazy: true,
-});
+const { $api } = useNuxtApp();
+const { data, status } = await useAsyncData("billing-merchants", () =>
+  $api("/billing/merchants"),
+);
 
 definePageMeta({
   layout: "dashboard", // <- Привязываем сайдбар, который теперь в dashboard.vue

@@ -8,14 +8,14 @@ const open = ref(false);
 
 const links = [
   [
-    {
-      label: "Home",
-      icon: "i-lucide-house",
-      to: "/",
-      onSelect: () => {
-        open.value = false;
-      },
-    },
+    // {
+    //   label: "Home",
+    //   icon: "i-lucide-house",
+    //   to: "/",
+    //   onSelect: () => {
+    //     open.value = false;
+    //   },
+    // },
     {
       label: "Inbox",
       icon: "i-lucide-inbox",

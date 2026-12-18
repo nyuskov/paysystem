@@ -2,6 +2,7 @@
 <script setup>
 definePageMeta({
   layout: "default", // Чистый макет без сайдбара админки
+  middleware: "auth",
 });
 
 const { login } = useAuth();

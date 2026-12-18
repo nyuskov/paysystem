@@ -30,10 +30,6 @@ class MerchantStore(Base):
     payments = relationship("Transaction", back_populates="store")
 
 
-# Расширяем вашу модель User в backend/models/user.py, добавив обратную связь:
-User.stores = relationship("MerchantStore", back_populates="owner")
-
-
 class PaymentStatus(str, enum.Enum):
     PENDING = "pending"  # Создан, ожидает оплаты
     SUCCESS = "success"  # Успешно оплачен

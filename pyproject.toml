@@ -26,3 +26,7 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.fastapi]
 entrypoint = "backend.main:app"
+
+# Чтобы Pylance/Pyright видели модули как в контейнере (PYTHONPATH=/app/backend)
+[tool.pyright]
+extraPaths = ["backend"]

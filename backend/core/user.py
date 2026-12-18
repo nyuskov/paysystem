@@ -10,8 +10,7 @@ from fastapi_users.authentication import (
 from fastapi_users.db import SQLAlchemyUserDatabase
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.user import User, get_async_session
-
-SECRET = "SUPER_SECRET_JWT_KEY_2026_FOR_FINTECH"
+from core.config import settings
 
 
 async def get_user_db(session: AsyncSession = Depends(get_async_session)):
@@ -19,8 +18,8 @@ async def get_user_db(session: AsyncSession = Depends(get_async_session)):
 
 
 class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
-    reset_password_token_secret = SECRET
-    verification_token_secret = SECRET
+    reset_password_token_secret = settings.reset_password_secret.get_secret_value()
+    verification_token_secret = settings.verification_token_secret.get_secret_value()
 
     async def on_after_register(self, user: User, request: Optional[Request] = None):
         print(f"Мерчант {user.id} успешно зарегистрирован в Postgres!")
@@ -35,7 +34,9 @@ bearer_transport = BearerTransport(tokenUrl="v1/auth/jwt/login")
 
 
 def get_jwt_strategy() -> JWTStrategy:
-    return JWTStrategy(secret=SECRET, lifetime_seconds=3600)
+    return JWTStrategy(
+        secret=settings.jwt_secret_value, lifetime_seconds=settings.jwt_lifetime_seconds
+    )
 
 
 auth_backend = AuthenticationBackend(
