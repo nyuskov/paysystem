@@ -159,3 +159,50 @@ curl $API/balance -H "X-API-Key: $KEY"
   `docker compose run -d backend poetry run python -m workers.webhook_worker`
   и выключите `ENABLE_WEBHOOK_WORKER` в API-контейнере.
 
+## Тесты и проверки
+
+### Бэкенд
+
+```bash
+poetry install --with dev     # pytest, pytest-asyncio, pytest-cov, ruff, bandit, pip-audit
+
+# тесты (создают и используют отдельную БД <db>_test на том же Postgres)
+DATABASE_URL=postgresql+asyncpg://payment_user:<pass>@<host>:5432/payment_gate \
+  poetry run pytest
+
+poetry run pytest --cov-report=html   # HTML-отчёт в htmlcov/
+poetry run ruff check backend          # линтер: E/F/I/W/B/UP/S/C4 (S — security-правила)
+poetry run bandit -q -c pyproject.toml -r backend
+poetry run pip-audit                  # аудит зависимостей (advisory)
+```
+
+- Покрытие считается `pytest-cov` (`branch = true`), источник —
+  `services`, `models`, `api`, `core`, `workers`. Порог **80%** (`fail_under`);
+  сейчас ~83%.
+- Тесты делятся на `backend/tests/unit` (без БД: криптография/подписи, провайдер,
+  машина состояний, воркер) и `backend/tests/integration` (полные HTTP-сценарии
+  через ASGI-клиент: магазины, ключи, платежи, возвраты, колбэки, вебхуки).
+- Тестовая БД создаётся автоматически из `DATABASE_URL` (имя + `_test`) и
+  очищается между тестами; рабочая база не затрагивается.
+
+### Фронтенд
+
+```bash
+docker compose exec -T frontend pnpm lint          # ESLint (@nuxt/eslint + tailwind)
+docker compose exec -T frontend pnpm typecheck     # nuxt typecheck (vue-tsc)
+docker compose exec -T frontend pnpm test:coverage # Vitest + v8 coverage
+```
+
+- Покрытие фронтенда: `vitest` + `@vitest/coverage-v8`, порог 80% по
+  `app/utils/**`; отчёт в `frontend/coverage/` (HTML + lcov), сейчас 100%.
+- Тесты в `frontend/tests/unit/`: форматирование суммы/даты, подписи статусов,
+  разбор ошибок API, утилиты `randomInt`/`randomFrom`.
+
+### Makefile и CI
+
+- `make check` — ruff, bandit, pip-audit, pytest, ESLint, typecheck, Vitest.
+- `make backend-coverage` / `make frontend-coverage` — HTML-отчёты покрытия.
+- `.github/workflows/ci.yml` запускает эти же проверки на push/PR
+  (PostgreSQL-сервис для бэкенда; pnpm — для фронтенда). `pip-audit` в CI
+  включён в режиме advisory (`continue-on-error`).
+

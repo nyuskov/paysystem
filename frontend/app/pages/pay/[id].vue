@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { Checkout, PaymentStatus } from "~/types/api";
+import { extractErrorDetail, formatMoney } from "~/utils/format";
+
 const route = useRoute();
 const id = route.params.id as string;
 
@@ -6,20 +9,21 @@ const {
   data: checkout,
   error,
   refresh,
-} = await useFetch<any>(`/api/v1/checkout/${id}`);
+} = await useFetch<Checkout>(`/api/v1/checkout/${id}`);
 
 const loading = ref(false);
 const message = ref("");
 
 const amount = computed(() => {
   if (!checkout.value) return "";
-  return (checkout.value.amount_minor / 100).toLocaleString("ru-RU", {
-    style: "currency",
-    currency: checkout.value.currency,
-  });
+  return formatMoney(checkout.value.amount_minor, checkout.value.currency);
 });
 
-const payableStatuses = ["created", "requires_action", "authorized"];
+const payableStatuses: PaymentStatus[] = [
+  "created",
+  "requires_action",
+  "authorized",
+];
 
 const isProcessed = computed(
   () => !!checkout.value && !payableStatuses.includes(checkout.value.status),
@@ -39,7 +43,7 @@ async function simulate(success: boolean) {
   loading.value = true;
   message.value = "";
   try {
-    const res: any = await $fetch(`/api/v1/checkout/${id}/simulate`, {
+    const res = await $fetch<Checkout>(`/api/v1/checkout/${id}/simulate`, {
       method: "POST",
       body: { success },
     });
@@ -47,14 +51,14 @@ async function simulate(success: boolean) {
     if (res.return_url) {
       setTimeout(() => redirectToMerchant(res), 1500);
     }
-  } catch (e: any) {
-    message.value = e?.data?.detail ?? "Не удалось обработать оплату";
+  } catch (e: unknown) {
+    message.value = extractErrorDetail(e) ?? "Не удалось обработать оплату";
   } finally {
     loading.value = false;
   }
 }
 
-function redirectToMerchant(res: any) {
+function redirectToMerchant(res: Checkout) {
   if (!res?.return_url) return;
   const url = new URL(res.return_url);
   url.searchParams.set("payment_id", id);
@@ -81,11 +85,15 @@ definePageMeta({ layout: "default" });
     </div>
 
     <template v-else-if="checkout">
-      <h1 class="text-2xl font-semibold">{{ checkout.store_name }}</h1>
+      <h1 class="text-2xl font-semibold">
+        {{ checkout.store_name }}
+      </h1>
       <p class="text-sm text-neutral-500">Заказ {{ checkout.order_id }}</p>
 
       <div v-if="!isProcessed" class="space-y-4">
-        <div class="text-3xl font-bold">{{ amount }}</div>
+        <div class="text-3xl font-bold">
+          {{ amount }}
+        </div>
         <p v-if="checkout.description" class="text-sm text-neutral-500">
           {{ checkout.description }}
         </p>
@@ -112,11 +120,15 @@ definePageMeta({ layout: "default" });
         <p v-else class="text-sm text-neutral-500">
           Оплата выполняется на стороне платёжного провайдера.
         </p>
-        <p v-if="message" class="text-red-500 text-sm">{{ message }}</p>
+        <p v-if="message" class="text-red-500 text-sm">
+          {{ message }}
+        </p>
       </div>
 
       <div v-else class="space-y-3">
-        <h2 class="text-xl font-semibold">{{ resultTitle }}</h2>
+        <h2 class="text-xl font-semibold">
+          {{ resultTitle }}
+        </h2>
         <UButton
           v-if="checkout.return_url"
           label="Вернуться в магазин"

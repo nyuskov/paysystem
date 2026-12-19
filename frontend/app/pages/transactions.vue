@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import type { Payment, PaymentDetail, PaymentStatus } from "~/types/api";
+import {
+  formatDate,
+  formatMoney,
+  PAYMENT_STATUSES,
+  paymentStatusLabel,
+} from "~/utils/format";
+
 definePageMeta({
   layout: "dashboard",
   middleware: "auth",
@@ -12,34 +20,30 @@ const {
   refresh,
 } = await useAsyncData(
   "billing-transactions",
-  () => $api<any[]>("/billing/transactions"),
-  { default: () => [] },
+  () => $api<Payment[]>("/billing/transactions"),
+  { default: () => [] as Payment[] },
 );
 
 const statusFilter = ref("all");
-const selectedPayment = ref<any | null>(null);
+const selectedPayment = ref<PaymentDetail | null>(null);
 const loadingDetail = ref(false);
 
 const statuses = [
   { label: "Все статусы", value: "all" },
-  { label: "Created", value: "created" },
-  { label: "Requires action", value: "requires_action" },
-  { label: "Authorized", value: "authorized" },
-  { label: "Succeeded", value: "succeeded" },
-  { label: "Failed", value: "failed" },
-  { label: "Canceled", value: "canceled" },
-  { label: "Partially refunded", value: "partially_refunded" },
-  { label: "Refunded", value: "refunded" },
+  ...PAYMENT_STATUSES.map((status) => ({
+    label: paymentStatusLabel(status),
+    value: status,
+  })),
 ];
 
-const filtered = computed(() => {
-  const list = (payments.value as any[]) ?? [];
+const filtered = computed<Payment[]>(() => {
+  const list = payments.value ?? [];
   if (statusFilter.value === "all") return list;
   return list.filter((p) => p.status === statusFilter.value);
 });
 
 const statusColor: Record<
-  string,
+  PaymentStatus,
   "neutral" | "warning" | "success" | "error" | "primary"
 > = {
   created: "neutral",
@@ -52,18 +56,12 @@ const statusColor: Record<
   refunded: "primary",
 };
 
-function formatMoney(minor: number, currency: string) {
-  return (minor / 100).toLocaleString("ru-RU", { style: "currency", currency });
-}
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleString("ru-RU");
-}
-
 async function openPayment(id: string) {
   loadingDetail.value = true;
   try {
-    selectedPayment.value = await $api(`/billing/transactions/${id}`);
+    selectedPayment.value = await $api<PaymentDetail>(
+      `/billing/transactions/${id}`,
+    );
   } finally {
     loadingDetail.value = false;
   }
@@ -129,8 +127,12 @@ async function refreshAll() {
                 @click="openPayment(payment.id)"
               >
                 <td class="p-3">
-                  <div class="font-medium">{{ payment.order_id }}</div>
-                  <div class="text-xs text-neutral-500">{{ payment.id }}</div>
+                  <div class="font-medium">
+                    {{ payment.order_id }}
+                  </div>
+                  <div class="text-xs text-neutral-500">
+                    {{ payment.id }}
+                  </div>
                 </td>
                 <td class="p-3 font-medium">
                   {{ formatMoney(payment.amount_minor, payment.currency) }}
@@ -140,7 +142,7 @@ async function refreshAll() {
                     :color="statusColor[payment.status] ?? 'neutral'"
                     variant="subtle"
                   >
-                    {{ payment.status }}
+                    {{ paymentStatusLabel(payment.status) }}
                   </UBadge>
                 </td>
                 <td class="p-3 text-xs text-neutral-500">

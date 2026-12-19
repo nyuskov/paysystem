@@ -31,3 +31,54 @@ entrypoint = "backend.main:app"
 # Чтобы Pylance/Pyright видели модули как в контейнере (PYTHONPATH=/app/backend)
 [tool.pyright]
 extraPaths = ["backend"]
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.2.0"
+pytest-asyncio = "^1.5.0"
+pytest-cov = "^7.1.0"
+ruff = "^0.17.8"
+bandit = "^1.9.4"
+pip-audit = "<2.9"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["backend/tests"]
+pythonpath = ["backend"]
+addopts = "--strict-markers --cov --cov-report=term-missing"
+
+[tool.coverage.run]
+source = ["services", "models", "api", "core", "workers"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 80
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 88
+src = ["backend", "backend/tests"]
+exclude = ["backend/migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP", "S", "C4"]
+# B008 — стандартный паттерн FastAPI (Depends/Query в аргументах);
+# UP042 — оставляем (str, enum.Enum) для совместимости с Pydantic/SQLAlchemy
+ignore = ["E501", "B008", "UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/**/__init__.py" = ["F401"]
+"backend/tests/**" = ["S101", "S105", "S106", "S311", "B008"]
+
+[tool.bandit]
+exclude_dirs = ["backend/tests", "backend/migrations", "frontend", ".venv", "venv"]
+skips = ["B101", "B311"]
+

@@ -29,7 +29,7 @@ async def webhook_worker_loop(stop_event: asyncio.Event) -> None:
                 stop_event.wait(),
                 timeout=settings.webhook_poll_interval_seconds,
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             continue
     logger.info("Webhook worker stopped")
 

@@ -50,11 +50,9 @@ async function handleRegister() {
         </h3>
       </template>
 
-      <form @submit.prevent="handleRegister" class="space-y-4">
+      <form class="space-y-4" @submit.prevent="handleRegister">
         <div>
-          <label class="block text-sm font-medium mb-1"
-            >Название компании</label
-          >
+          <label class="block text-sm font-medium mb-1">Название компании</label>
           <UInput
             v-model="companyName"
             type="text"
@@ -103,9 +101,10 @@ async function handleRegister() {
           class="text-sm text-center text-neutral-600 dark:text-neutral-400 mt-4"
         >
           Уже есть аккаунт?
-          <NuxtLink to="/login" class="text-primary hover:underline"
-            >Войти</NuxtLink
-          >
+          <NuxtLink
+            to="/login"
+            class="text-primary hover:underline"
+          >Войти</NuxtLink>
         </p>
       </form>
     </UCard>

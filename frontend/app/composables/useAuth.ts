@@ -1,7 +1,9 @@
 // frontend/composables/useAuth.ts
+import type { AuthUser } from "~/types/api";
+
 export const useAuth = () => {
   const token = useCookie("auth_token", { maxAge: 3600 }); // Храним токен 1 час
-  const user = useState("auth_user", () => null); // Глобальное состояние пользователя
+  const user = useState<AuthUser | null>("auth_user", () => null); // Глобальное состояние пользователя
 
   // 1. Функция Входа (Логин)
   const login = async (email: string, password: string) => {
@@ -11,10 +13,13 @@ export const useAuth = () => {
       formData.append("username", email);
       formData.append("password", password);
 
-      const response: any = await $fetch("/api/v1/auth/jwt/login", {
-        method: "POST",
-        body: formData,
-      });
+      const response = await $fetch<{ access_token: string }>(
+        "/api/v1/auth/jwt/login",
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
 
       // Сохраняем токен в куки
       token.value = response.access_token;
@@ -35,7 +40,7 @@ export const useAuth = () => {
     if (!token.value) return;
 
     try {
-      const response: any = await $fetch("/api/v1/users/me", {
+      const response = await $fetch<AuthUser>("/api/v1/users/me", {
         headers: {
           Authorization: `Bearer ${token.value}`,
         },

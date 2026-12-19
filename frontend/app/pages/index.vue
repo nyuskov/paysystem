@@ -1,5 +1,6 @@
 <script setup>
-const { data: response, error, pending } = await useFetch("/api/v1/home/");
+const { data: response }
+  = (await useFetch) < { message: string } > "/api/v1/home/";
 
 definePageMeta({
   layout: "default",

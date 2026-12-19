@@ -1,5 +1,5 @@
 import uuid
-from typing import Optional
+
 from fastapi import Depends, Request
 from fastapi_users import BaseUserManager, FastAPIUsers, UUIDIDMixin
 from fastapi_users.authentication import (
@@ -9,8 +9,9 @@ from fastapi_users.authentication import (
 )
 from fastapi_users.db import SQLAlchemyUserDatabase
 from sqlalchemy.ext.asyncio import AsyncSession
-from models.user import User, get_async_session
+
 from core.config import settings
+from models.user import User, get_async_session
 
 
 async def get_user_db(session: AsyncSession = Depends(get_async_session)):
@@ -21,7 +22,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
     reset_password_token_secret = settings.reset_password_secret.get_secret_value()
     verification_token_secret = settings.verification_token_secret.get_secret_value()
 
-    async def on_after_register(self, user: User, request: Optional[Request] = None):
+    async def on_after_register(self, user: User, request: Request | None = None):
         print(f"Мерчант {user.id} успешно зарегистрирован в Postgres!")
 
 

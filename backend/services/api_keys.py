@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +39,6 @@ async def authenticate_api_key(session: AsyncSession, full_key: str) -> ApiKey |
     )
     if api_key is None:
         return None
-    api_key.last_used_at = datetime.now(timezone.utc)
+    api_key.last_used_at = datetime.now(UTC)
     await session.commit()
     return api_key

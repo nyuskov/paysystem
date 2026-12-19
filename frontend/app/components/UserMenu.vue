@@ -2,7 +2,7 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 
 defineProps<{
-  collapsed?: boolean;
+  collapsed?: boolean
 }>();
 
 const colorMode = useColorMode();
@@ -45,8 +45,8 @@ const user = computed(() => ({
   name: authUser.value?.email || "Гость",
   avatar: {
     src:
-      authUser.value?.avatar ||
-      `https://dicebear.com{authUser.value?.email || 'G'}`,
+      authUser.value?.avatar
+      || "https://dicebear.com{authUser.value?.email || 'G'}",
     alt: authUser.value?.email || "Avatar",
   },
 }));

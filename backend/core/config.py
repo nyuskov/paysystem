@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/.env — путь относительно этого файла, а не cwd
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"

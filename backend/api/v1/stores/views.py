@@ -1,7 +1,7 @@
 import ipaddress
 import socket
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -191,7 +191,7 @@ async def revoke_api_key(
     if api_key is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "API key not found")
     if api_key.revoked_at is None:
-        api_key.revoked_at = datetime.now(timezone.utc)
+        api_key.revoked_at = datetime.now(UTC)
         await session.commit()
     return api_key
 

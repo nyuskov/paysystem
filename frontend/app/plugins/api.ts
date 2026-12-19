@@ -1,3 +1,9 @@
+declare module "#app" {
+  interface NuxtApp {
+    $api: typeof $fetch
+  }
+}
+
 export default defineNuxtPlugin(() => {
   const token = useCookie<string | null>("auth_token");
 

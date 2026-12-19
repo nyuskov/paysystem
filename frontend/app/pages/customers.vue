@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import type {
+  ApiKey,
+  ApiKeyCreated,
+  Balance,
+  MerchantStore,
+  WebhookEndpoint,
+} from "~/types/api";
+import { extractErrorDetail, formatMoney } from "~/utils/format";
+
 definePageMeta({
   layout: "dashboard",
   middleware: "auth",
@@ -9,25 +18,21 @@ const toast = useToast();
 
 const { data: stores, refresh: refreshStores } = await useAsyncData(
   "billing-merchants",
-  () => $api<any[]>("/billing/merchants"),
-  { default: () => [] },
+  () => $api<MerchantStore[]>("/billing/merchants"),
+  { default: () => [] as MerchantStore[] },
 );
 
 const newName = ref("");
 const newWebsite = ref("");
 const creatingStore = ref(false);
 
-const selectedId = ref<string | null>(
-  (stores.value as any[] | undefined)?.[0]?.id ?? null,
-);
+const selectedId = ref<string | null>(stores.value?.[0]?.id ?? null);
 const selectedStore = computed(
-  () =>
-    (stores.value as any[])?.find((store) => store.id === selectedId.value) ??
-    null,
+  () => stores.value?.find((store) => store.id === selectedId.value) ?? null,
 );
 
-const keys = ref<any[]>([]);
-const endpoints = ref<any[]>([]);
+const keys = ref<ApiKey[]>([]);
+const endpoints = ref<WebhookEndpoint[]>([]);
 const balances = ref<Record<string, number>>({});
 const createdKey = ref<string | null>(null);
 const keyName = ref("default");
@@ -43,9 +48,9 @@ async function loadStoreDetails(id: string | null) {
   }
   try {
     const [k, w, b] = await Promise.all([
-      $api<any[]>(`/billing/merchants/${id}/api-keys`),
-      $api<any[]>(`/billing/merchants/${id}/webhook-endpoints`),
-      $api<any>(`/billing/merchants/${id}/balance`),
+      $api<ApiKey[]>(`/billing/merchants/${id}/api-keys`),
+      $api<WebhookEndpoint[]>(`/billing/merchants/${id}/webhook-endpoints`),
+      $api<Balance>(`/billing/merchants/${id}/balance`),
     ]);
     keys.value = k;
     endpoints.value = w;
@@ -69,7 +74,7 @@ async function createStore() {
   if (!newName.value || !newWebsite.value) return;
   creatingStore.value = true;
   try {
-    const store: any = await $api("/billing/merchants", {
+    const store = await $api<MerchantStore>("/billing/merchants", {
       method: "POST",
       body: { name: newName.value, website_url: newWebsite.value },
     });
@@ -78,10 +83,10 @@ async function createStore() {
     await refreshStores();
     await selectStore(store.id);
     toast.add({ title: "Магазин создан", color: "success" });
-  } catch (e: any) {
+  } catch (e: unknown) {
     toast.add({
       title: "Ошибка создания",
-      description: e?.data?.detail,
+      description: extractErrorDetail(e),
       color: "error",
     });
   } finally {
@@ -94,16 +99,14 @@ async function deleteStore(id: string) {
     await $api(`/billing/merchants/${id}`, { method: "DELETE" });
     await refreshStores();
     if (selectedId.value === id) {
-      selectedId.value = (stores.value as any[])?.length
-        ? (stores.value as any[])[0].id
-        : null;
+      selectedId.value = stores.value?.[0]?.id ?? null;
     }
     await loadStoreDetails(selectedId.value);
     toast.add({ title: "Магазин удалён", color: "success" });
-  } catch (e: any) {
+  } catch (e: unknown) {
     toast.add({
       title: "Не удалось удалить",
-      description: e?.data?.detail,
+      description: extractErrorDetail(e),
       color: "error",
     });
   }
@@ -112,7 +115,7 @@ async function deleteStore(id: string) {
 async function createApiKey() {
   if (!selectedId.value) return;
   try {
-    const res: any = await $api(
+    const res = await $api<ApiKeyCreated>(
       `/billing/merchants/${selectedId.value}/api-keys`,
       {
         method: "POST",
@@ -122,10 +125,10 @@ async function createApiKey() {
     createdKey.value = res.api_key;
     await loadStoreDetails(selectedId.value);
     toast.add({ title: "Ключ создан", color: "success" });
-  } catch (e: any) {
+  } catch (e: unknown) {
     toast.add({
       title: "Ошибка",
-      description: e?.data?.detail,
+      description: extractErrorDetail(e),
       color: "error",
     });
   }
@@ -150,16 +153,16 @@ async function addWebhook() {
     newWebhookUrl.value = "";
     await loadStoreDetails(selectedId.value);
     toast.add({ title: "Вебхук добавлен", color: "success" });
-  } catch (e: any) {
+  } catch (e: unknown) {
     toast.add({
       title: "Ошибка",
-      description: e?.data?.detail,
+      description: extractErrorDetail(e),
       color: "error",
     });
   }
 }
 
-async function toggleWebhook(ep: any) {
+async function toggleWebhook(ep: WebhookEndpoint) {
   if (!selectedId.value) return;
   await $api(
     `/billing/merchants/${selectedId.value}/webhook-endpoints/${ep.id}`,
@@ -183,8 +186,6 @@ function copy(text: string) {
 }
 
 const balanceEntries = computed(() => Object.entries(balances.value));
-const formatMoney = (minor: number, currency: string) =>
-  (minor / 100).toLocaleString("ru-RU", { style: "currency", currency });
 </script>
 
 <template>
@@ -242,7 +243,9 @@ const formatMoney = (minor: number, currency: string) =>
                 @click="selectStore(store.id)"
               >
                 <div class="min-w-0">
-                  <div class="font-medium truncate">{{ store.name }}</div>
+                  <div class="font-medium truncate">
+                    {{ store.name }}
+                  </div>
                   <div class="text-xs text-neutral-500 truncate">
                     {{ store.website_url }}
                   </div>
@@ -263,10 +266,12 @@ const formatMoney = (minor: number, currency: string) =>
           <UCard>
             <template #header>
               <div class="flex items-center justify-between">
-                <div class="font-medium">{{ selectedStore.name }}</div>
-                <UBadge variant="subtle">{{
-                  selectedStore.website_url
-                }}</UBadge>
+                <div class="font-medium">
+                  {{ selectedStore.name }}
+                </div>
+                <UBadge variant="subtle">
+                  {{ selectedStore.website_url }}
+                </UBadge>
               </div>
             </template>
             <div class="space-y-1 text-sm">
@@ -356,7 +361,7 @@ const formatMoney = (minor: number, currency: string) =>
                   variant="outline"
                   @click="revokeApiKey(key.id)"
                 />
-                <UBadge v-else color="error" variant="subtle">отозван</UBadge>
+                <UBadge v-else color="error" variant="subtle"> отозван </UBadge>
               </div>
             </div>
           </UCard>
@@ -386,7 +391,9 @@ const formatMoney = (minor: number, currency: string) =>
                 class="rounded-md border p-3 space-y-2"
               >
                 <div class="flex items-center justify-between gap-3">
-                  <div class="text-sm break-all">{{ ep.url }}</div>
+                  <div class="text-sm break-all">
+                    {{ ep.url }}
+                  </div>
                   <div class="flex items-center gap-2">
                     <UButton
                       :label="ep.enabled ? 'Включён' : 'Выключен'"

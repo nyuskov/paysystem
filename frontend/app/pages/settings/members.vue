@@ -12,8 +12,8 @@ const filteredMembers = computed(() => {
 
   return members.value.filter(
     (member) =>
-      member.name.toLowerCase().includes(search) ||
-      member.username.toLowerCase().includes(search),
+      member.name.toLowerCase().includes(search)
+      || member.username.toLowerCase().includes(search),
   );
 });
 

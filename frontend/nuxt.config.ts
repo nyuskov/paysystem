@@ -1,6 +1,7 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 // Куда проксировать /api. В docker это имя сервиса, на хосте можно переопределить
 // через NUXT_API_PROXY_TARGET=http://localhost:8000
+declare const process: { env: Record<string, string | undefined> };
 const apiProxyTarget = process.env.NUXT_API_PROXY_TARGET ?? "http://backend:80";
 
 export default defineNuxtConfig({
@@ -11,6 +12,16 @@ export default defineNuxtConfig({
   },
 
   css: ["~/assets/css/main.css"],
+
+  routeRules: {
+    // То же самое для production-сборки (nuxt build/start):
+    // /api/v1/home/ -> /v1/home/
+    "/api/**": {
+      proxy: `${apiProxyTarget}/**`,
+    },
+  },
+
+  compatibilityDate: "2026-06-30",
 
   nitro: {
     // useFetch("/api/...") на SSR уходит не в сеть, а во внутренний h3-обработчик
@@ -24,15 +35,11 @@ export default defineNuxtConfig({
     },
   },
 
-  routeRules: {
-    // То же самое для production-сборки (nuxt build/start):
-    // /api/v1/home/ -> /v1/home/
-    "/api/**": {
-      proxy: `${apiProxyTarget}/**`,
+  vite: {
+    optimizeDeps: {
+      include: ["@tanstack/table-core", "date-fns", "zod"],
     },
   },
-
-  compatibilityDate: "2026-06-30",
 
   eslint: {
     config: {
@@ -40,12 +47,6 @@ export default defineNuxtConfig({
         commaDangle: "never",
         braceStyle: "1tbs",
       },
-    },
-  },
-
-  vite: {
-    optimizeDeps: {
-      include: ["@tanstack/table-core", "date-fns", "zod"],
     },
   },
 });

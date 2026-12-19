@@ -17,7 +17,7 @@ async function handleLogin() {
   errorMessage.value = "";
   try {
     await login(email.value, password.value);
-  } catch (err) {
+  } catch {
     errorMessage.value = "Неверный email или пароль";
   } finally {
     loading.value = false;
@@ -38,7 +38,7 @@ async function handleLogin() {
         </h3>
       </template>
 
-      <form @submit.prevent="handleLogin" class="space-y-4">
+      <form class="space-y-4" @submit.prevent="handleLogin">
         <!-- Поле Email -->
         <div>
           <label class="block text-sm font-medium mb-1">Email</label>

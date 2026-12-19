@@ -1,4 +1,4 @@
-export default defineNuxtRouteMiddleware((to, from) => {
+export default defineNuxtRouteMiddleware((to) => {
   const token = useCookie("auth_token");
   const isAuthPage = ["/login", "/register", "/"].find((x) => x === to.path);
 
