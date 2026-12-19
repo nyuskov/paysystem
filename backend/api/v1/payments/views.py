@@ -1,266 +1,184 @@
-from urllib.parse import urlparse
 import uuid
-import hashlib
-import hmac
-import json
-import httpx
+from urllib.parse import urlparse
 
-
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
-from fastapi.security import APIKeyHeader
-from sqlalchemy.exc import IntegrityError
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, insert
-from core.user import current_active_user  # Импортируем вашу зависимость защиты
-from models.user import User, get_async_session
-from models.payment import PaymentStatus, Transaction, MerchantStore
+
+from api.v1.payments.deps import get_store_by_api_key
 from api.v1.payments.schemas import (
-    MerchantStoreInput,
-    MerchantStoreOutput,
-    TransactionCreated,
-    TransactionInput,
-    TransactionOutput,
-    TransactionPayInput,
+    BalanceOutput,
+    PaymentCreated,
+    PaymentInput,
+    PaymentOutput,
+    RefundInput,
+    RefundOutput,
 )
+from models.payment import MerchantStore, Payment, PaymentStatus, Refund
+from models.user import get_async_session
+from services import ledger as ledger_service
+from services import payments as payments_service
+from services.payments import PaymentError
 
 router = APIRouter()
 
-api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
-
-def build_payment_url(transaction_id: uuid.UUID) -> str:
-    return f"/pay/{transaction_id}"
-
-
-def sign_webhook(secret: str, body: bytes) -> str:
-    digest = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return f"sha256={digest}"
-
-
-async def send_webhook(
-    url: str,
-    api_key: str,
-    payload: dict,
-) -> None:
-    body = json.dumps(payload, default=str).encode()
-    headers = {
-        "Content-Type": "application/json",
-        "X-Signature": sign_webhook(api_key, body),
-    }
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            await client.post(url, content=body, headers=headers)
-    except Exception as exc:
-        # Вебхук не должен ломать ответ API
-        print(f"Webhook failed: {exc}")
-
-
-async def get_store_by_api_key(
-    api_key: str | None = Depends(api_key_header),
-    session: AsyncSession = Depends(get_async_session),
-) -> MerchantStore:
-    """Авторизация сервер-сервер для сайта мерчанта по секретному ключу."""
-    if not api_key:
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, "API key required (X-API-Key)"
-        )
-    store = await session.scalar(
-        select(MerchantStore).where(MerchantStore.api_key == api_key)
-    )
-    if store is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid API key")
-    return store
-
-
-def to_transaction_created(tx: Transaction) -> TransactionCreated:
-    return TransactionCreated(
-        **TransactionOutput.model_validate(tx).model_dump(),
-        payment_url=build_payment_url(tx.id),
-    )
-
-
-@router.get("/transactions", response_model=list[TransactionOutput])
-async def get_merchant_transactions(
-    session: AsyncSession = Depends(get_async_session),
-    user: User = Depends(
-        current_active_user
-    ),  # Роут заблокирован для неавторизованных!
-):
-    # Транзакции только магазинов текущего пользователя
-    query = (
-        select(Transaction)
-        .join(MerchantStore)
-        .where(MerchantStore.owner_id == user.id)
-        .order_by(Transaction.created_at.desc())
-    )
-
-    result = await session.execute(query)
-    transactions = result.scalars().all()
-
-    return transactions
-
-
-@router.get("/transactions/{transaction_id}", response_model=TransactionOutput)
-async def get_merchant_transaction(
-    transaction_id: uuid.UUID,
-    session: AsyncSession = Depends(get_async_session),
-    user: User = Depends(current_active_user),
-):
-    # Транзакция только из магазина текущего пользователя
-    query = (
-        select(Transaction)
-        .join(MerchantStore)
-        .where(
-            Transaction.id == transaction_id,
-            MerchantStore.owner_id == user.id,
-        )
-    )
-    transaction = await session.scalar(query)
-    if transaction is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Transaction not found")
-    return transaction
-
-
-@router.get("/merchants", response_model=list[MerchantStoreOutput])
-async def get_merchants(
-    session: AsyncSession = Depends(get_async_session),
-    user: User = Depends(
-        current_active_user
-    ),  # Роут заблокирован для неавторизованных!
-):
-    # Находим все магазины текущего пользователя
-    query = select(MerchantStore).where(MerchantStore.owner_id == user.id)
-
-    result = await session.execute(query)
-    merchants = result.scalars().all()
-
-    return merchants
-
-
-@router.post("/merchants", response_model=MerchantStoreOutput)
-async def create_merchant(
-    merchant_store: MerchantStoreInput,
-    session: AsyncSession = Depends(get_async_session),
-    user: User = Depends(
-        current_active_user
-    ),  # Роут заблокирован для неавторизованных!
-):
-    # Находим все магазины текущего пользователя
-    stmt = (
-        insert(MerchantStore)
-        .values(**merchant_store.model_dump(mode="json"), owner_id=user.id)
-        .returning(MerchantStore)
-    )
-
-    result = await session.execute(stmt)
-    await session.commit()
-    merchant = result.scalar_one()
-
-    return merchant
+def _raise_payment_error(exc: PaymentError) -> None:
+    raise HTTPException(exc.status_code, exc.message) from exc
 
 
 @router.post(
     "/payments",
-    response_model=TransactionCreated,
+    response_model=PaymentCreated,
     status_code=status.HTTP_201_CREATED,
 )
 async def create_payment(
-    data: TransactionInput,
+    data: PaymentInput,
     store: MerchantStore = Depends(get_store_by_api_key),
     session: AsyncSession = Depends(get_async_session),
+    idempotency_key: str | None = Header(
+        default=None, alias="Idempotency-Key", max_length=100
+    ),
 ):
-    # Идемпотентность: тот же order_id возвращает ту же оплату
-    existing = await session.scalar(
-        select(Transaction).where(
-            Transaction.store_id == store.id,
-            Transaction.order_id == data.order_id,
-        )
-    )
-    if existing is not None:
-        return to_transaction_created(existing)
-
     if data.return_url:
         site_host = urlparse(store.website_url).hostname
         if data.return_url.host != site_host:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "return_url host mismatch")
 
-    stmt = (
-        insert(Transaction)
-        .values(**data.model_dump(mode="json"), store_id=store.id)
-        .returning(Transaction)
-    )
-    transaction: Transaction | None = None
     try:
-        transaction = (await session.execute(stmt)).scalar_one()
-        await session.commit()
-    except IntegrityError:
-        # Гонка: параллельный запрос успел создать ту же транзакцию
-        await session.rollback()
-        transaction = await session.scalar(
-            select(Transaction).where(
-                Transaction.store_id == store.id,
-                Transaction.order_id == data.order_id,
-            )
+        return await payments_service.create_payment(
+            session,
+            store,
+            amount_minor=data.amount_minor,
+            currency=data.currency,
+            order_id=data.order_id,
+            idempotency_key=idempotency_key,
+            description=data.description,
+            return_url=str(data.return_url) if data.return_url else None,
+            metadata=data.metadata,
+            customer_email=data.customer_email,
+            payment_method=data.payment_method,
         )
-        if transaction is None:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Duplicate order_id")
-
-    if transaction is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Transaction not created")
-    return to_transaction_created(transaction)
+    except PaymentError as exc:
+        _raise_payment_error(exc)
 
 
-@router.get("/payments/{transaction_id}", response_model=TransactionOutput)
-async def get_payment_status(
-    transaction_id: uuid.UUID,
+@router.get("/payments", response_model=list[PaymentOutput])
+async def list_payments(
+    store: MerchantStore = Depends(get_store_by_api_key),
+    session: AsyncSession = Depends(get_async_session),
+    payment_status: PaymentStatus | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    query = (
+        select(Payment)
+        .where(Payment.store_id == store.id)
+        .order_by(Payment.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    if payment_status is not None:
+        query = query.where(Payment.status == payment_status)
+    return list((await session.scalars(query)).all())
+
+
+@router.get("/payments/{payment_id}", response_model=PaymentOutput)
+async def get_payment(
+    payment_id: uuid.UUID,
     store: MerchantStore = Depends(get_store_by_api_key),
     session: AsyncSession = Depends(get_async_session),
 ):
-    transaction = await session.scalar(
-        select(Transaction).where(
-            Transaction.id == transaction_id,
-            Transaction.store_id == store.id,
-        )
-    )
-    if transaction is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Transaction not found")
-    return transaction
+    try:
+        return await payments_service.get_store_payment(session, store, payment_id)
+    except PaymentError as exc:
+        _raise_payment_error(exc)
 
 
-@router.post("/payments/{transaction_id}/pay", response_model=TransactionOutput)
-async def pay_transaction(
-    transaction_id: uuid.UUID,
-    data: TransactionPayInput,
-    background_tasks: BackgroundTasks,
+@router.post("/payments/{payment_id}/capture", response_model=PaymentOutput)
+async def capture_payment(
+    payment_id: uuid.UUID,
+    store: MerchantStore = Depends(get_store_by_api_key),
     session: AsyncSession = Depends(get_async_session),
 ):
-    transaction = await session.scalar(
-        select(Transaction).where(Transaction.id == transaction_id).with_for_update()
-    )
-    if transaction is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Transaction not found")
-    if transaction.status != PaymentStatus.PENDING:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Transaction already processed")
+    try:
+        return await payments_service.capture_payment(session, store, payment_id)
+    except PaymentError as exc:
+        _raise_payment_error(exc)
 
-    transaction.status = PaymentStatus.SUCCESS if data.success else PaymentStatus.FAILED
-    await session.commit()
 
-    store = await session.scalar(
-        select(MerchantStore).where(MerchantStore.id == transaction.store_id)
-    )
-    if store and store.webhook_url:
-        background_tasks.add_task(
-            send_webhook,
-            store.webhook_url,
-            store.api_key,
-            {
-                "event": "payment.status_changed",
-                "transaction_id": str(transaction.id),
-                "order_id": transaction.order_id,
-                "status": transaction.status.value,
-                "amount": transaction.amount,
-                "currency": transaction.currency,
-            },
+@router.post("/payments/{payment_id}/cancel", response_model=PaymentOutput)
+async def cancel_payment(
+    payment_id: uuid.UUID,
+    store: MerchantStore = Depends(get_store_by_api_key),
+    session: AsyncSession = Depends(get_async_session),
+):
+    try:
+        return await payments_service.cancel_payment(session, store, payment_id)
+    except PaymentError as exc:
+        _raise_payment_error(exc)
+
+
+@router.post(
+    "/refunds",
+    response_model=RefundOutput,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_refund(
+    data: RefundInput,
+    payment_id: uuid.UUID = Query(...),
+    store: MerchantStore = Depends(get_store_by_api_key),
+    session: AsyncSession = Depends(get_async_session),
+):
+    try:
+        return await payments_service.create_refund(
+            session,
+            store,
+            payment_id,
+            data.amount_minor,
+            reason=data.reason,
         )
+    except PaymentError as exc:
+        _raise_payment_error(exc)
 
-    return transaction
+
+@router.get("/refunds", response_model=list[RefundOutput])
+async def list_refunds(
+    store: MerchantStore = Depends(get_store_by_api_key),
+    session: AsyncSession = Depends(get_async_session),
+    payment_id: uuid.UUID | None = Query(default=None),
+):
+    query = (
+        select(Refund)
+        .join(Payment, Refund.payment_id == Payment.id)
+        .where(Payment.store_id == store.id)
+        .order_by(Refund.created_at.desc())
+    )
+    if payment_id is not None:
+        query = query.where(Refund.payment_id == payment_id)
+    return list((await session.scalars(query)).all())
+
+
+@router.get("/refunds/{refund_id}", response_model=RefundOutput)
+async def get_refund(
+    refund_id: uuid.UUID,
+    store: MerchantStore = Depends(get_store_by_api_key),
+    session: AsyncSession = Depends(get_async_session),
+):
+    refund = await session.scalar(
+        select(Refund)
+        .join(Payment, Refund.payment_id == Payment.id)
+        .where(Refund.id == refund_id, Payment.store_id == store.id)
+    )
+    if refund is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Refund not found")
+    return refund
+
+
+@router.get("/balance", response_model=BalanceOutput)
+async def get_balance(
+    store: MerchantStore = Depends(get_store_by_api_key),
+    session: AsyncSession = Depends(get_async_session),
+):
+    balances = await ledger_service.get_balances(session, store.id)
+    return BalanceOutput(store_id=store.id, balances=balances)
