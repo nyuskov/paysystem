@@ -2,75 +2,128 @@
 const route = useRoute();
 const id = route.params.id as string;
 
-const status = ref<"idle" | "loading" | "done" | "error">("idle");
+const {
+  data: checkout,
+  error,
+  refresh,
+} = await useFetch<any>(`/api/v1/checkout/${id}`);
+
+const loading = ref(false);
 const message = ref("");
-const result = ref<"success" | "failed" | null>(null);
-const returnUrl = ref<string | null>(null);
-const orderId = ref<string | null>(null);
-async function pay(success: boolean) {
-  status.value = "loading";
+
+const amount = computed(() => {
+  if (!checkout.value) return "";
+  return (checkout.value.amount_minor / 100).toLocaleString("ru-RU", {
+    style: "currency",
+    currency: checkout.value.currency,
+  });
+});
+
+const payableStatuses = ["created", "requires_action", "authorized"];
+
+const isProcessed = computed(
+  () => !!checkout.value && !payableStatuses.includes(checkout.value.status),
+);
+
+const resultTitle = computed(() => {
+  const status = checkout.value?.status;
+  if (status === "succeeded") return "Платёж прошёл";
+  if (status === "failed") return "Платёж отклонён";
+  if (status === "canceled") return "Платёж отменён";
+  if (status === "refunded") return "Платёж возвращён";
+  if (status === "partially_refunded") return "Платёж частично возвращён";
+  return "Платёж обработан";
+});
+
+async function simulate(success: boolean) {
+  loading.value = true;
   message.value = "";
   try {
-    const res: any = await $fetch(`/api/v1/billing/payments/${id}/pay`, {
+    const res: any = await $fetch(`/api/v1/checkout/${id}/simulate`, {
       method: "POST",
       body: { success },
     });
-    result.value = res.status === "success" ? "success" : "failed";
-    returnUrl.value = res.return_url ?? null;
-    orderId.value = res.order_id ?? null;
-    status.value = "done";
-
-    if (returnUrl.value) {
-      // даём показать итог и возвращаем на сайт мерчанта
-      setTimeout(redirectToMerchant, 1500);
+    await refresh();
+    if (res.return_url) {
+      setTimeout(() => redirectToMerchant(res), 1500);
     }
   } catch (e: any) {
-    status.value = "error";
     message.value = e?.data?.detail ?? "Не удалось обработать оплату";
+  } finally {
+    loading.value = false;
   }
 }
 
-function redirectToMerchant() {
-  if (!returnUrl.value) return;
-  const url = new URL(returnUrl.value);
+function redirectToMerchant(res: any) {
+  if (!res?.return_url) return;
+  const url = new URL(res.return_url);
   url.searchParams.set("payment_id", id);
-  url.searchParams.set("order_id", orderId.value ?? "");
-  url.searchParams.set("status", result.value ?? "");
+  url.searchParams.set("order_id", res.order_id ?? "");
+  url.searchParams.set("status", res.status ?? "");
   navigateTo(url.toString(), { external: true });
 }
+
+onMounted(() => {
+  const url = checkout.value?.checkout_url;
+  if (url && !url.includes(`/pay/${id}`)) {
+    navigateTo(url, { external: true });
+  }
+});
 
 definePageMeta({ layout: "default" });
 </script>
 
 <template>
   <div class="max-w-md mx-auto text-center py-20 space-y-6">
-    <template v-if="status !== 'done'">
-      <h1 class="text-2xl font-semibold">Оплата заказа</h1>
-      <p class="text-sm text-neutral-500">Платёж № {{ id }}</p>
-      <div class="flex gap-4 justify-center">
-        <UButton
-          label="Оплатить"
-          :loading="status === 'loading'"
-          @click="pay(true)"
-        />
-        <UButton
-          label="Отклонить"
-          color="error"
-          variant="outline"
-          :disabled="status === 'loading'"
-          @click="pay(false)"
-        />
-      </div>
-      <p v-if="status === 'error'" class="text-red-500 text-sm">
-        {{ message }}
-      </p>
-    </template>
+    <div v-if="error" class="space-y-2">
+      <h1 class="text-2xl font-semibold">Платёж не найден</h1>
+      <p class="text-sm text-neutral-500">Проверьте ссылку оплаты.</p>
+    </div>
 
-    <template v-else>
-      <h1 class="text-2xl font-semibold">
-        {{ result === "success" ? "Платёж прошёл" : "Платёж отклонён" }}
-      </h1>
-      <p class="text-sm text-neutral-500">Можно закрыть страницу.</p>
+    <template v-else-if="checkout">
+      <h1 class="text-2xl font-semibold">{{ checkout.store_name }}</h1>
+      <p class="text-sm text-neutral-500">Заказ {{ checkout.order_id }}</p>
+
+      <div v-if="!isProcessed" class="space-y-4">
+        <div class="text-3xl font-bold">{{ amount }}</div>
+        <p v-if="checkout.description" class="text-sm text-neutral-500">
+          {{ checkout.description }}
+        </p>
+
+        <div v-if="checkout.can_simulate" class="space-y-3">
+          <p class="text-xs text-neutral-400">
+            Демо-режим оплаты (провайдер fake)
+          </p>
+          <div class="flex gap-4 justify-center">
+            <UButton
+              label="Оплатить"
+              :loading="loading"
+              @click="simulate(true)"
+            />
+            <UButton
+              label="Отклонить"
+              color="error"
+              variant="outline"
+              :disabled="loading"
+              @click="simulate(false)"
+            />
+          </div>
+        </div>
+        <p v-else class="text-sm text-neutral-500">
+          Оплата выполняется на стороне платёжного провайдера.
+        </p>
+        <p v-if="message" class="text-red-500 text-sm">{{ message }}</p>
+      </div>
+
+      <div v-else class="space-y-3">
+        <h2 class="text-xl font-semibold">{{ resultTitle }}</h2>
+        <UButton
+          v-if="checkout.return_url"
+          label="Вернуться в магазин"
+          @click="redirectToMerchant(checkout)"
+        />
+        <p v-else class="text-sm text-neutral-500">Можно закрыть страницу.</p>
+      </div>
     </template>
   </div>
 </template>

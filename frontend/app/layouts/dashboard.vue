@@ -8,40 +8,31 @@ const open = ref(false);
 
 const links = [
   [
-    // {
-    //   label: "Home",
-    //   icon: "i-lucide-house",
-    //   to: "/",
-    //   onSelect: () => {
-    //     open.value = false;
-    //   },
-    // },
     {
-      label: "Inbox",
-      icon: "i-lucide-inbox",
-      to: "/inbox",
-      badge: "4",
-      onSelect: () => {
-        open.value = false;
-      },
-    },
-    {
-      label: "Customers",
-      icon: "i-lucide-users",
+      label: "Магазины",
+      icon: "i-lucide-store",
       to: "/customers",
       onSelect: () => {
         open.value = false;
       },
     },
     {
-      label: "Settings",
+      label: "Платежи",
+      icon: "i-lucide-wallet",
+      to: "/transactions",
+      onSelect: () => {
+        open.value = false;
+      },
+    },
+    {
+      label: "Настройки",
       to: "/settings",
       icon: "i-lucide-settings",
       defaultOpen: true,
       type: "trigger",
       children: [
         {
-          label: "General",
+          label: "Профиль",
           to: "/settings",
           exact: true,
           onSelect: () => {
@@ -49,21 +40,7 @@ const links = [
           },
         },
         {
-          label: "Members",
-          to: "/settings/members",
-          onSelect: () => {
-            open.value = false;
-          },
-        },
-        {
-          label: "Notifications",
-          to: "/settings/notifications",
-          onSelect: () => {
-            open.value = false;
-          },
-        },
-        {
-          label: "Security",
+          label: "Безопасность",
           to: "/settings/security",
           onSelect: () => {
             open.value = false;
@@ -72,20 +49,7 @@ const links = [
       ],
     },
   ],
-  [
-    {
-      label: "Feedback",
-      icon: "i-lucide-message-circle",
-      to: "https://github.com/nuxt-ui-templates/dashboard",
-      target: "_blank",
-    },
-    {
-      label: "Help & Support",
-      icon: "i-lucide-info",
-      to: "https://github.com/nuxt-ui-templates/dashboard",
-      target: "_blank",
-    },
-  ],
+  [] as NavigationMenuItem[],
 ] satisfies NavigationMenuItem[][];
 
 const groups = computed(() => [

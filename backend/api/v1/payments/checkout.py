@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.payments.schemas import CheckoutOutput, CheckoutSimulateInput
 from core.config import settings
-from models.payment import MerchantStore, Payment, utcnow
+from models.payment import MerchantStore, Payment, PaymentStatus, utcnow
 from models.user import get_async_session
 from services import payments as payments_service
 from services.payments import PaymentError, PaymentNotFound
@@ -62,7 +62,11 @@ async def simulate_checkout_payment(
     payment = await session.get(Payment, payment_id)
     if payment is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Payment not found")
-    if payment.status.value in {"succeeded", "failed", "canceled"}:
+    if payment.status not in (
+        PaymentStatus.CREATED,
+        PaymentStatus.REQUIRES_ACTION,
+        PaymentStatus.AUTHORIZED,
+    ):
         raise HTTPException(status.HTTP_409_CONFLICT, "Payment already processed")
 
     event = ProviderEvent(
