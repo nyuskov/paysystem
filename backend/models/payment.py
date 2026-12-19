@@ -1,9 +1,9 @@
 import uuid
 import enum
 from datetime import datetime, timezone
-from sqlalchemy import String, ForeignKey, DateTime, Float
+from sqlalchemy import String, ForeignKey, DateTime, Float, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from models.user import Base, User
+from models.user import Base
 
 
 class MerchantStore(Base):
@@ -14,8 +14,9 @@ class MerchantStore(Base):
         String(100)
     )  # Название магазина (например, "My Shoes Shop")
     website_url: Mapped[str] = mapped_column(String(255))
+    webhook_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    # Секретный ключ, который мерчант вставит на свой сайт для подписи платежей (Stripe-style)
+    # Секретный ключ для подписи платежей с сайта мерчанта
     api_key: Mapped[str] = mapped_column(
         String(255), unique=True, default=lambda: f"sk_live_{uuid.uuid4().hex}"
     )
@@ -38,18 +39,25 @@ class PaymentStatus(str, enum.Enum):
 
 class Transaction(Base):
     __tablename__ = "transactions"
+    # Идемпотентность: один order_id в рамках магазина — одна транзакция
+    __table_args__ = (
+        UniqueConstraint("store_id", "order_id", name="uq_transactions_store_order"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     amount: Mapped[float] = mapped_column(Float)
-    currency: Mapped[str] = mapped_column(String(3), default="RUB")  # RUB, USD, EUR
+    # RUB, USD, EUR
+    currency: Mapped[str] = mapped_column(String(3), default="RUB")
     status: Mapped[PaymentStatus] = mapped_column(default=PaymentStatus.PENDING)
 
     # Какую покупку оплачивают (передается от сайта мерчанта)
     order_id: Mapped[str] = mapped_column(String(100))
-    description: Mapped[str] = mapped_column(String(255), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    return_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now(timezone.utc)
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
 
     # Привязка платежа к конкретному магазину мерчанта
