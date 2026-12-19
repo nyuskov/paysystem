@@ -64,6 +64,7 @@ TEST_DB_NAME = urlsplit(TEST_DATABASE_URL).path.lstrip("/")
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["ENABLE_WEBHOOK_WORKER"] = "false"
 os.environ["DEBUG"] = "true"
+os.environ["SQL_ECHO"] = "false"
 os.environ["PROVIDER"] = "fake"
 os.environ["PLATFORM_FEE_BPS"] = "250"
 os.environ["WEBHOOK_RETRY_BASE_SECONDS"] = "60"

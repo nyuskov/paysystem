@@ -1,6 +1,8 @@
-<script setup>
-const { data: response }
-  = (await useFetch) < { message: string } > "/api/v1/home/";
+<script setup lang="ts">
+const { data: response } = await useFetch<{ message: string }>(
+  "/api/v1/home/",
+  { default: () => ({ message: "" }) },
+);
 
 definePageMeta({
   layout: "default",
@@ -11,7 +13,7 @@ definePageMeta({
 <template>
   <div class="saas-landing-page">
     <div>
-      {{ response.message }}
+      {{ response?.message }}
     </div>
     <!-- В v4 Hero-блок собирается из базовых компонентов -->
     <UContainer class="max-w-3xl mx-auto text-center">
@@ -75,7 +77,7 @@ definePageMeta({
             <div
               class="flex items-center gap-x-3 font-semibold text-neutral-900 dark:text-white"
             >
-              <UIcon name="i-lucide-banknotes" class="h-6 w-6 text-primary" />
+              <UIcon name="i-lucide-banknote" class="h-6 w-6 text-primary" />
               Быстрый вывод
             </div>
           </template>

@@ -49,4 +49,10 @@ export default defineNuxtConfig({
       },
     },
   },
+
+  icon: {
+    // По умолчанию Nuxt Icon отдаёт иконки через /api/_nuxt_icon,
+    // а префикс /api занят бэкендом в Traefik — переносим endpoint.
+    localApiEndpoint: "/_nuxt_icon",
+  },
 });

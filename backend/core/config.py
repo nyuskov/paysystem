@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     jwt_lifetime_seconds: int = 3600
     debug: bool = False
+    # SQL echo (каждый запрос в лог) — только когда нужен разбор SQL
+    sql_echo: bool = False
     cors_origins: list[str] = ["http://localhost"]
 
     # --- Платёжный провайдер (эквайринг) ---

@@ -41,7 +41,8 @@ DATABASE_URL=postgresql+asyncpg://payment_user:<pass>@<host>:5432/payment_gate \
 | `JWT_SECRET`, `RESET_PASSWORD_SECRET`, `VERIFICATION_TOKEN_SECRET` | секреты JWT и токенов fastapi-users (>= 32 символов) |
 | `DATABASE_URL` | строка подключения asyncpg |
 | `CORS_ORIGINS` | JSON-список разрешённых origin |
-| `DEBUG` | dev-режим: SQL echo, разрешение локальных вебхуков и эмуляции оплаты |
+| `DEBUG` | dev-режим: разрешение локальных вебхуков и эмуляции оплаты |
+| `SQL_ECHO` | логировать каждый SQL-запрос (по умолчанию `false`, не зависит от `DEBUG`) |
 | `PROVIDER` | платёжный провайдер, сейчас `fake` |
 | `PROVIDER_WEBHOOK_SECRET` | секрет подписи колбэков провайдера |
 | `APP_BASE_URL` | внешний адрес шлюза (для `checkout_url`) |

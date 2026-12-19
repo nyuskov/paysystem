@@ -21,7 +21,7 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
 
 DATABASE_URL = settings.database_url.get_secret_value()
 
-engine = create_async_engine(DATABASE_URL, echo=settings.debug)
+engine = create_async_engine(DATABASE_URL, echo=settings.sql_echo)
 async_session_maker = async_sessionmaker(engine, expire_on_commit=False)
 
 
